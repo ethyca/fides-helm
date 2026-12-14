@@ -61,8 +61,8 @@ spec:
     {{- include "fides.deploymentStrategy" $ | nindent 4 }}
   template:
     metadata:
-      {{- if or $.Values.podAnnotations (hasKey . "queues") (hasKey . "excludeQueues") }}
       annotations:
+        checksum/worker-config: {{ include (print $.Template.BasePath "/fides/worker-config.yaml") $ | sha256sum }}
         {{- with $.Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -72,7 +72,6 @@ spec:
         {{- if hasKey . "excludeQueues" }}
         fid.es/worker-exclude-queues: {{ .excludeQueues | toJson | quote }}
         {{- end }}
-      {{- end }}
       labels:
         {{- include "fides.worker.selectorLabels" $ | nindent 8 }}
         fid.es/worker: {{ .name }}
