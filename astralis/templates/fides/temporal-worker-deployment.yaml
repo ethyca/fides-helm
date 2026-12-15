@@ -1,0 +1,75 @@
+{{- if .Values.temporal.worker.enabled }}
+{{- $_ := required "temporal.serverUrl is required when temporal.worker.enabled is true" .Values.temporal.serverUrl }}
+{{- $configPath := "/etc/fides/config" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ printf "%s-temporal" (include "fides.worker.fullname" .) }}
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+    {{- include "fides.component.label" "temporal-worker" | nindent 4 }}
+spec:
+  replicas: {{ .Values.temporal.worker.replicas | int }}
+  selector:
+    matchLabels:
+      {{- include "fides.temporalWorker.selectorLabels" . | nindent 6 }}
+  strategy:
+    {{- include "fides.deploymentStrategy" . | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fides.temporalWorker.selectorLabels" . | nindent 8 }}
+      annotations:
+        {{- include "fides.worker.configChecksumAnnotations" . | nindent 8 }}
+    spec:
+      # The SDK stops polling on SIGTERM but waits for in-flight activities, and a DSR
+      # activity calling a customer API can run for minutes. SIGKILL before it finishes
+      # stalls the workflow until start_to_close_timeout expires. A ceiling, not a delay.
+      terminationGracePeriodSeconds: 600
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fides.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: fides
+          image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" .Values.temporal.worker.useSlim) | quote }}
+          imagePullPolicy: Always
+          command: ["fides"]
+          args:
+            - temporal-worker
+          # No HTTP health endpoint on the temporal worker yet (unlike the celery
+          # worker's /health:9000), so no liveness/readiness probe — process-exit
+          # → container restart only. A heartbeat endpoint + probes to catch
+          # alive-but-stuck workers are tracked in ENG-4670.
+          env:
+            - name: FIDES__CONFIG_PATH
+              value: {{ printf "%s/fides.toml" $configPath }}
+            {{- include "fides.worker.env" . | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.fides.configuration.security.secretName }}
+            {{- if .Values.fides.configuration.additionalEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.fides.configuration.additionalEnvVarsSecret }}
+            {{- end }}
+          volumeMounts:
+          - name: config
+            mountPath: {{ $configPath }}
+          resources:
+            limits:
+              {{- if .Values.temporal.worker.cpuLimit }}
+              cpu: {{ .Values.temporal.worker.cpuLimit }}
+              {{- end }}
+              memory: {{ .Values.temporal.worker.memoryLimit }}
+            requests:
+              cpu: {{ .Values.temporal.worker.cpuRequest }}
+              memory: {{ .Values.temporal.worker.memoryRequest }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "fides.worker.tomlConfigMapName" . }}
+      {{- include "fides.scheduling" . | nindent 6 }}
+{{- end }}

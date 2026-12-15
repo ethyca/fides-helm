@@ -1,0 +1,62 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "fides.fullname" . }}
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ include "fides.externalHostname" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "fides.fullname" . }}
+                port:
+                  number: 8080
+    {{- range include "fides.privacyCenters" . | fromJsonArray }}
+    - host: {{ include "fides.privacyCenter.hostname" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "fides.privacyCenter.fullname" (list $ (dict "name" .name)) }}
+                port:
+                  number: 3000
+          - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "fides.fullname" $ }}
+                port:
+                  number: 8080
+    {{- end }}
+    {{- if .Values.astralis.enabled }}
+    - host: {{ include "fides.astralis.hostname" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "fides.astralis.fullname" . }}
+                port:
+                  number: 3002
+    {{- end }}
+{{- end }}

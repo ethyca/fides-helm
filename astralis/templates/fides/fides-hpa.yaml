@@ -1,0 +1,31 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "fides.fullname" . }}
+spec:
+{{- with .Values.fides.autoscaling }}
+{{ if ge .maxPods .minPods }}
+  maxReplicas: {{ max .maxPods 1 }}
+  minReplicas: {{ max .minPods 1 }}
+  {{- else }}
+    {{- fail "The value of .Values.fides.autoscaling.minPods must be less than or equal to the value of .Values.fides.autoscaling.maxPods" -}}
+{{- end }}
+{{- end }}
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "fides.fullname" . }}
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: {{ .Values.fides.autoscaling.targetCPUPercent }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: {{ .Values.fides.autoscaling.stabilizationWindowSeconds }}
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 60

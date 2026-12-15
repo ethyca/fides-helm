@@ -1,0 +1,17 @@
+{{- if .Values.fides.configuration.features.attachmentScanning.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "fides.attachmentScanner.fullname" . }}
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .Values.attachmentScanner.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.attachmentScanner.persistence.size }}
+{{- end }}

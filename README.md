@@ -10,8 +10,9 @@ helm repo add ethyca https://helm.ethyca.com
 
 ## Helm Charts
 
-- [Fides Helm Chart](./fides/) - Deploy Fides to Kubernetes
-- [Fides Minimal Helm Chart](./fides-minimal/) - Deploy Fides without lookups or other advanced features
+- [Astralis Helm Chart](./astralis/) - Deploy self hosted Astralis to Kubernetes
+- [Fides Helm Chart](./fides/) - Deprecated, see the Astralis chart
+- [Fides Minimal Helm Chart](./fides-minimal/) - Deprecated, see the Astralis chart
 
 ## :balance_scale: License
 

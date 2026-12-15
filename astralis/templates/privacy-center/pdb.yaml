@@ -1,0 +1,15 @@
+{{- range include "fides.privacyCenters" . | fromJsonArray }}
+{{- $nameDict := (dict "name" .name) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "fides.privacyCenter.fullname" (list $ $nameDict) }}
+  labels:
+    {{- include "fides.labels" $ | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "fides.privacyCenter.selectorLabels" (list $ $nameDict) | nindent 6 }}
+---
+{{- end }}

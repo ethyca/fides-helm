@@ -4,6 +4,9 @@ helm/fides:
 helm/fides-minimal:
   - "fides-minimal/**/*"
 
+helm/astralis:
+  - "astralis/**/*"
+
 documentation:
   - "**/*.md"
 

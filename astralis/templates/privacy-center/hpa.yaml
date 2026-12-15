@@ -1,0 +1,35 @@
+{{- range include "fides.privacyCenters" . | fromJsonArray }}
+{{- $nameDict := (dict "name" .name) }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "fides.privacyCenter.fullname" (list $ $nameDict) }}
+spec:
+{{- with .autoscaling }}
+{{- if ge .maxPods .minPods }}
+  maxReplicas: {{ max .maxPods 1 }}
+  minReplicas: {{ max .minPods 1 }}
+  {{- else }}
+    {{- fail "The value of .Values.privacyCenter[].autoscaling.minPods must be less than or equal to the value of .Values.privacyCenter[].autoscaling.maxPods" -}}
+{{- end }}
+{{- end }}
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "fides.privacyCenter.fullname" (list $ $nameDict) }}
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: {{ .autoscaling.targetCPUPercent }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 30
+---
+{{- end }}

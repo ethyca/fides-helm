@@ -1,0 +1,24 @@
+{{- if eq (include "fides.workers.autoscaled" .) "true" }}
+{{- $redis := .Values.fides.configuration.redis }}
+{{- $secretName := $redis.kedaSecretName | default $redis.secretName }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ include "fides.fullname" . }}-keda-redis-auth
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+spec:
+  secretTargetRef:
+    - parameter: host
+      name: {{ $secretName }}
+      key: {{ ternary "REDIS_READ_ONLY_HOST" "REDIS_HOST" (eq ($redis.readOnlyHost | toString) "true") }}
+    - parameter: port
+      name: {{ $secretName }}
+      key: REDIS_PORT
+    - parameter: password
+      name: {{ $secretName }}
+      key: REDIS_PASSWORD
+    - parameter: username
+      name: {{ $secretName }}
+      key: REDIS_USER
+{{- end }}

@@ -1,0 +1,16 @@
+{{- range include "fides.workers" . | fromJsonArray }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ printf "%s-%s" (include "fides.worker.fullname" $) .name | quote }}
+  labels:
+    {{- include "fides.labels" $ | nindent 4 }}
+    fid.es/worker: {{ .name | quote }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "fides.worker.selectorLabels" $ | nindent 6 }}
+      fid.es/worker: {{ .name | quote }}
+---
+{{- end }}

@@ -20,6 +20,12 @@ The types of changes are:
 
 ### Added
 
+- `astralis` chart 0.1.0 for self hosted Fidesplus 3.4.4, with an optional Astralis UI, Temporal worker, attachment scanner and KEDA worker autoscaling. See `astralis/MIGRATION.md` to move from the `fides` chart.
+
+### Deprecated
+
+- `fides` and `fides-minimal` charts, replaced by `astralis`.
+
 ### Fixed
 
 ## [0.19.1](https://github.com/ethyca/fides-helm/compare/fides-0.19.0...fides-0.19.1)

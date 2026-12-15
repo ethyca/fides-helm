@@ -1,0 +1,97 @@
+{{- include "fides.worker.validateUniqueNames" . }}
+{{- range include "fides.workers" . | fromJsonArray }}
+  {{- include "fides.worker.validate" . }}
+{{- $configPath := "/etc/fides/config" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ printf "%s-%s" (include "fides.worker.fullname" $) .name | quote }}
+  labels:
+    {{- include "fides.labels" $ | nindent 4 }}
+    {{- include "fides.component.label" "fides-worker" | nindent 4 }}
+    fid.es/worker: {{ .name | quote }}
+spec:
+  replicas: {{ .minCount | int }}
+  selector:
+    matchLabels:
+      {{- include "fides.worker.selectorLabels" $ | nindent 6 }}
+      fid.es/worker: {{ .name | quote }}
+  strategy:
+    {{- include "fides.deploymentStrategy" $ | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fides.worker.selectorLabels" $ | nindent 8 }}
+        fid.es/worker: {{ .name | quote }}
+      annotations:
+        {{- include "fides.worker.configChecksumAnnotations" $ | nindent 8 }}
+        {{- if hasKey . "queues" }}
+        fid.es/worker-queues: {{ .queues | toJson | quote }}
+        {{- end }}
+        {{- if hasKey . "excludeQueues" }}
+        fid.es/worker-exclude-queues: {{ .excludeQueues | toJson | quote }}
+        {{- end }}
+    spec:
+      terminationGracePeriodSeconds: 300
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fides.serviceAccountName" $ }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: fides
+          image: {{ include "fides.fidesImageRef" (dict "ctx" $ "useSlim" .useSlim) | quote }}
+          imagePullPolicy: Always
+          command: ["fides"]
+          args:
+            - worker
+            {{- if hasKey . "queues" }}
+            - {{ printf "--queues=%s" (join "," .queues) | quote }}
+            {{- else if hasKey . "excludeQueues" }}
+            - {{ printf "--exclude-queues=%s" (join "," .excludeQueues) | quote }}
+            {{- end }}
+          env:
+            - name: FIDES__CONFIG_PATH
+              value: {{ printf "%s/fides.toml" $configPath }}
+            {{- include "fides.worker.env" $ | nindent 12 }}
+          envFrom:
+            - secretRef: 
+                name: {{ $.Values.fides.configuration.security.secretName }}
+            {{- if $.Values.fides.configuration.additionalEnvVarsSecret }}
+            - secretRef:
+                name: {{ $.Values.fides.configuration.additionalEnvVarsSecret }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            failureThreshold: {{ div ($.Values.fides.startupTimeSeconds | default 180) 10 }}
+            periodSeconds: 10
+            timeoutSeconds: {{ $.Values.fides.healthCheckTimeoutSeconds | default 5 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            periodSeconds: 60
+            timeoutSeconds: {{ $.Values.fides.healthCheckTimeoutSeconds | default 5 }}
+          volumeMounts:
+          - name: config
+            mountPath: {{ $configPath }}
+          resources:
+            limits:
+              {{- if .cpuLimit }}
+              cpu: {{ .cpuLimit | quote }}
+              {{- end }}
+              memory: {{ .memoryLimit | quote }}
+            requests:
+              cpu: {{ .cpuRequest | quote }}
+              memory: {{ .memoryRequest | quote }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "fides.worker.tomlConfigMapName" $ }}
+      {{- include "fides.scheduling" $ | nindent 6 }}
+---
+{{- end }}

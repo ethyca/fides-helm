@@ -37,3 +37,15 @@ jobs:
         working-directory: ./fides-minimal/
         id: helm-dependency-minimal
         run: helm dependency build
+      - name: Lint Helm - Astralis
+        working-directory: ./astralis/
+        id: helm-lint-astralis
+        run: |
+          helm lint . -f ci/base-values.yaml
+          helm lint . -f ci/base-values.yaml -f ci/all-on-values.yaml
+      - name: Render Helm - Astralis
+        working-directory: ./astralis/
+        id: helm-template-astralis
+        run: |
+          helm template astralis . -f ci/base-values.yaml > /dev/null
+          helm template astralis . -f ci/base-values.yaml -f ci/all-on-values.yaml > /dev/null
