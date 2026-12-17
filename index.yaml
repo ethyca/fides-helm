@@ -1,6 +1,60 @@
 apiVersion: v1
 entries:
+  astralis:
+  - apiVersion: v2
+    appVersion: 3.4.4
+    created: "2026-12-17T20:02:09.415512357Z"
+    description: Self hosted Astralis (Fidesplus), the Ethyca privacy engineering
+      platform.
+    digest: e5addcfa011b7c4e1fd54a797c6bcad9e335bad4062cffd91625a072686fb958
+    home: https://ethyca.com
+    icon: https://raw.githubusercontent.com/ethyca/fides/main/docs/fides/docs/img/fides-logo.svg
+    keywords:
+    - astralis
+    - fides
+    - privacy
+    name: astralis
+    type: application
+    urls:
+    - https://github.com/ethyca/fides-helm/releases/download/astralis-0.1.0/astralis-0.1.0.tgz
+    version: 0.1.0
   fides:
+  - apiVersion: v2
+    appVersion: 2.84.2
+    created: "2026-12-17T20:02:09.633422571Z"
+    dependencies:
+    - condition: ingress.installIngressController.awsLoadBalancerController
+      name: aws-load-balancer-controller
+      repository: https://aws.github.io/eks-charts
+      version: 1.5.3
+    - condition: postgresql.deployPostgres
+      name: postgresql
+      repository: https://charts.bitnami.com/bitnami
+      version: 12.5.6
+    - condition: redis.deployRedis
+      name: redis
+      repository: https://charts.bitnami.com/bitnami
+      version: 17.11.3
+    deprecated: true
+    description: Deprecated, use the astralis chart. Fides is an open-source privacy
+      engineering platform for managing the fulfillment of data privacy requests in
+      your runtime environment, and the enforcement of privacy regulations in your
+      code.
+    digest: 0186a9614f825c435a0829ed16c8002af5458d4b645abfcdc5bfd3c07457fe1c
+    home: https://fid.es
+    icon: https://raw.githubusercontent.com/ethyca/fides/main/docs/fides/docs/img/fides-logo.svg
+    keywords:
+    - fides
+    - privacy
+    - gdpr
+    - ccpa
+    name: fides
+    sources:
+    - https://github.com/ethyca/fides
+    type: application
+    urls:
+    - https://github.com/ethyca/fides-helm/releases/download/fides-0.19.2/fides-0.19.2.tgz
+    version: 0.19.2
   - apiVersion: v2
     appVersion: 2.84.2
     created: "2026-12-14T18:05:28.857941301Z"
@@ -1748,6 +1802,30 @@ entries:
   fides-minimal:
   - apiVersion: v2
     appVersion: 2.48.1
+    created: "2026-12-17T20:02:09.872996049Z"
+    deprecated: true
+    description: Deprecated, use the astralis chart. Fides is an open-source privacy
+      engineering platform for managing the fulfillment of data privacy requests in
+      your runtime environment, and the enforcement of privacy regulations in your
+      code. This version of the Helm chart removes some excess features such as the
+      lookup function which may not be available in all cases.
+    digest: dd7afd5673fc3e511ad27de84af75597034932ccbcef26c9c074bb780a2ee6ec
+    home: https://fid.es
+    icon: https://raw.githubusercontent.com/ethyca/fides/main/docs/fides/docs/img/fides-logo.svg
+    keywords:
+    - fides
+    - privacy
+    - gdpr
+    - ccpa
+    name: fides-minimal
+    sources:
+    - https://github.com/ethyca/fides
+    type: application
+    urls:
+    - https://github.com/ethyca/fides-helm/releases/download/fides-minimal-0.19.2/fides-minimal-0.19.2.tgz
+    version: 0.19.2
+  - apiVersion: v2
+    appVersion: 2.48.1
     created: "2026-12-14T18:05:29.072448524Z"
     description: Fides is an open-source privacy engineering platform for managing
       the fulfillment of data privacy requests in your runtime environment, and the
@@ -2166,4 +2244,4 @@ entries:
     urls:
     - https://github.com/ethyca/fides-helm/releases/download/fides-minimal-0.11.1/fides-minimal-0.11.1.tgz
     version: 0.11.1
-generated: "2026-12-14T18:05:29.072818831Z"
+generated: "2026-12-17T20:02:09.873321918Z"
