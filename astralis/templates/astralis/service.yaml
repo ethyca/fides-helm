@@ -1,0 +1,19 @@
+{{- if .Values.astralis.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fides.astralis.fullname" . }}
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: 3002
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "fides.astralis.selectorLabels" . | nindent 4 }}
+{{- end }}

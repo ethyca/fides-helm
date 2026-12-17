@@ -1,0 +1,62 @@
+{{- if .Values.astralis.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fides.astralis.fullname" . }}
+  labels:
+    {{- include "fides.astralis.selectorLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.astralis.replicas }}
+  selector:
+    matchLabels:
+      {{- include "fides.astralis.selectorLabels" . | nindent 6 }}
+  strategy:
+    {{- include "fides.deploymentStrategy" . | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fides.astralis.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: astralis
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: {{ printf "%s:%s" .Values.astralis.image.repository (.Values.astralis.image.tag | default (regexReplaceAll "@.*$" (include "fides.dockerTag" .) "")) | quote }}
+          imagePullPolicy: Always
+          env:
+            # The bare origin: Astralis appends /api/v1 itself.
+            - name: NEXT_PUBLIC_FIDESCTL_API_SERVER
+              value: {{ printf "http://%s:8080" (include "fides.fullname" .) | quote }}
+          ports:
+            - name: http
+              containerPort: 3002
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            failureThreshold: 24
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.astralis.resources | nindent 12 }}
+      {{- include "fides.scheduling" . | nindent 6 }}
+{{- end }}

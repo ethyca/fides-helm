@@ -1,0 +1,12 @@
+apiVersion: v2
+name: astralis
+version: 0.1.0
+appVersion: "3.4.4"
+description: Self hosted Astralis (Fidesplus), the Ethyca privacy engineering platform.
+type: application
+keywords:
+  - astralis
+  - fides
+  - privacy
+icon: https://raw.githubusercontent.com/ethyca/fides/main/docs/fides/docs/img/fides-logo.svg
+home: https://ethyca.com

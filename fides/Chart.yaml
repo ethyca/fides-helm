@@ -1,8 +1,9 @@
 apiVersion: v2
 name: fides
-version: 0.19.1
+version: 0.19.2
 appVersion: "2.84.2"
-description: Fides is an open-source privacy engineering platform for managing the fulfillment of data privacy requests in your runtime environment, and the enforcement of privacy regulations in your code.
+description: Deprecated, use the astralis chart. Fides is an open-source privacy engineering platform for managing the fulfillment of data privacy requests in your runtime environment, and the enforcement of privacy regulations in your code.
+deprecated: true
 type: application
 keywords:
   - fides

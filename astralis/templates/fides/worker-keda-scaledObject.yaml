@@ -1,0 +1,60 @@
+{{- include "fides.worker.validateQueueScalingTriggers" . }}
+{{- range $workerType := include "fides.workers" . | fromJsonArray }}
+  {{- if ne .minCount .maxCount }}
+    {{- if lt .maxCount .minCount }}
+          {{- fail (printf "Worker %s .maxCount must be greater than or equal to the value of .minCount" .name) -}}
+    {{- end }}
+    {{- if and (hasKey . "queues") (hasKey . "excludeQueues") }}
+          {{- fail (printf "Worker '%s' cannot have both 'queues' and 'excludeQueues' specified. These options are mutually exclusive." .name) }}
+    {{- end }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ printf "%s-%s" (include "fides.worker.fullname" $) .name | quote }}
+  labels:
+    fid.es/worker: {{ .name | quote }}
+  annotations:
+    {{- if hasKey . "queues" }}
+    fid.es/worker-queues: {{ .queues | toJson | quote }}
+    {{- end }}
+    {{- if hasKey . "excludeQueues" }}
+    fid.es/worker-exclude-queues: {{ .excludeQueues | toJson | quote }}
+    {{- end }}
+spec:
+  scaleTargetRef:
+    apiVersion: "apps/v1"
+    kind: "Deployment"
+    name: {{ printf "%s-%s" (include "fides.worker.fullname" $) .name | quote }}
+  pollingInterval: {{ $.Values.workerConfiguration.kedaPollingInterval | default 60 }}
+  cooldownPeriod: 300
+  initialCooldownPeriod: 0
+  minReplicaCount: {{ .minCount | int }}
+  maxReplicaCount: {{ .maxCount | int }}
+  fallback:
+    failureThreshold: 5
+    replicas: 1
+  triggers:
+  {{- $isGeneral :=  and (not (hasKey . "queues")) (not (hasKey . "excludeQueues")) }}
+
+    # How scaling triggers are selected:
+    #   General workers should scale on all metrics
+    #   If a queue is in the .queues object, we should scale on it
+    #   If a queue is in the .excludeQueues object, we should not scale on it.
+
+  {{/* Loop through queue scaling triggers defined in Values */}}
+  {{- range $.Values.workerConfiguration.queueScalingTriggers }}
+    {{- if (or 
+      $isGeneral 
+      (and (hasKey $workerType "queues") (has .name $workerType.queues))
+      (and (hasKey $workerType "excludeQueues") (not (has .name $workerType.excludeQueues)))
+    )}}
+      {{- include "fides.worker.queueTrigger" (dict 
+          "root" $
+          "name" .name 
+          "targetCount" .targetCount) | nindent 4 }}
+    {{- end }}
+  {{- end }}
+  {{- end }}
+---
+{{- end }}
+

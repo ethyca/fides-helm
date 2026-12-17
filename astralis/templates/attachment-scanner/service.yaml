@@ -1,0 +1,17 @@
+{{- if .Values.fides.configuration.features.attachmentScanning.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fides.attachmentScanner.fullname" . }}
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 1344
+      targetPort: icap
+      protocol: TCP
+      name: icap
+  selector:
+    {{- include "fides.attachmentScanner.selectorLabels" . | nindent 4 }}
+{{- end }}

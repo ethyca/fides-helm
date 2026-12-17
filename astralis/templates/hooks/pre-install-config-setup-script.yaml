@@ -1,0 +1,14 @@
+{{- if .Values.fides.configuration.s3.secretName }}
+{{- $baseDir := "scripts/setup_defaults" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fides.hooks.setup.scriptConfigmapName" . }}
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-15"
+    "helm.sh/hook-delete-policy": "before-hook-creation"
+data:
+  setup_defaults.py: |-
+{{ .Files.Get ( printf "%s/setup_defaults.py" $baseDir ) | indent 4}}
+{{- end }}

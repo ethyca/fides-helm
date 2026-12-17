@@ -1,0 +1,84 @@
+{{- if .Values.fides.configuration.features.attachmentScanning.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fides.attachmentScanner.fullname" . }}
+  labels:
+    {{- include "fides.attachmentScanner.selectorLabels" . | nindent 4 }}
+spec:
+  # The signature PVC is ReadWriteOnce and libclamav locks it, so one pod, and
+  # Recreate so the old pod lets go of it first.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fides.attachmentScanner.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "fides.attachmentScanner.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 102
+        fsGroup: 102
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: clamav-icap
+          image: "{{ .Values.attachmentScanner.image.repository }}:{{ .Values.attachmentScanner.image.tag }}"
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: icap
+              containerPort: 1344
+              protocol: TCP
+          volumeMounts:
+            - name: signatures
+              mountPath: /var/lib/clamav
+            - name: run
+              mountPath: /var/run/c-icap
+            - name: tmp
+              mountPath: /tmp
+          # First boot downloads signatures for 5 to 10 minutes before c-icap
+          # listens. Warm restarts reuse the PVC.
+          startupProbe:
+            tcpSocket:
+              port: icap
+            periodSeconds: 30
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket:
+              port: icap
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: icap
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.attachmentScanner.resources | nindent 12 }}
+      volumes:
+        - name: signatures
+          persistentVolumeClaim:
+            claimName: {{ include "fides.attachmentScanner.fullname" . }}
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+      {{- include "fides.scheduling" . | nindent 6 }}
+{{- end }}

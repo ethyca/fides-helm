@@ -1,0 +1,304 @@
+# Prefix for every resource name. Defaults to the release name.
+fullnameOverride: ""
+
+# fides is the main application that runs the Admin UI and API endpoints.
+fides:
+  hostname: "" # Required. The public hostname of the Admin UI and API, e.g. fides.example.com
+  serviceAccount:
+    create: true # Whether to create a service account
+    name: "" # The name of the service account to use. If not set and create is true, a name is generated using the fullname template
+    annotations: {} # Annotations to add to the service account, e.g. an IAM role for the S3 setup
+  image:
+    repository: ethyca/fidesplus # Private; set imagePullSecrets
+    tag: "" # Overrides the Fides image tag whose default is the chart appVersion.
+  resources:
+    limits:
+      memory: 2048Mi # The Memory limit for the Fides Webserver.
+    requests:
+      cpu: 750m # The CPU request for the Fides Webserver. Not recommended to exceed 1500m.
+      memory: 2048Mi # The Memory request for the Fides Webserver.
+  autoscaling:
+    minPods: 2 # The minimum number of Fides Webserver replicas to run
+    maxPods: 3 # The maximum number of Fides Webserver replicas to run
+    targetCPUPercent: 75 # The target CPU % for the Fides Webserver HPA
+    stabilizationWindowSeconds: 300 # The amount of time in seconds for the HPA to wait before scaling in when the conditions are met.
+  configuration:
+    # Digest of the Secret content these pods read by reference. Changing it
+    # rolls the pods, since Kubernetes does not roll them for envFrom or
+    # secretKeyRef changes.
+    configChecksum: ""
+    database:
+      # The name of the Kubernetes secret containing the Postgres connection information
+      # This secret must have the following keys: DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, DB_DATABASE, and optionally DB_READER_HOST.
+      secretName: fides-db
+      apiEngine:
+        poolSize: 50
+        maxOverflow: 50
+      taskEngine:
+        poolSize: 50
+        maxOverflow: 50
+    redis:
+      # The name of the Kubernetes secret containing the Redis connection information
+      # This secret must have the following keys: REDIS_HOST, REDIS_PORT, REDIS_PASSWORD, and REDIS_READ_ONLY_HOST when readOnlyHost is true.
+      # If Redis requires username authentication (Redis 6+ ACL), also include REDIS_USER in the secret. username wins over it.
+      secretName: fides-redis
+      # A separate secret for KEDA, needed only when a worker autoscales. Defaults to secretName. Must include REDIS_USER.
+      kedaSecretName: ""
+      username: ""
+      dbIndex: 0
+      defaultTTLDays: 90
+      ssl: true
+      # A secret with a ca.crt key, for a Redis whose certificate a private CA signs.
+      # Certificates are only checked once FIDES__REDIS__SSL_CERT_REQS is "required".
+      caSecretName: ""
+      readOnlyHost: false # Send reads to REDIS_READ_ONLY_HOST
+    logging:
+      level: INFO # Accepted values include: DEBUG, INFO, WARNING, and ERROR.
+      logPII: false
+      devMode: false
+    security:
+      # The name of a Kubernetes secret containing sensitive Fides configuration elements.
+      # This secret must have the following keys:
+      # FIDES__SECURITY__APP_ENCRYPTION_KEY, FIDES__SECURITY__OAUTH_ROOT_CLIENT_ID, FIDES__SECURITY__OAUTH_ROOT_CLIENT_SECRET, FIDES__SECURITY__DRP_JWT_SECRET
+      secretName: fides-security
+      cors:
+        # Additional origins to allow, formatted as https://<hostname> and an optional port.
+        origins: []
+      sso:
+        # UI origins, besides the Admin UI host, that SSO may redirect back to.
+        # The Astralis UI host is added when astralis.enabled is true.
+        allowedOrigins: []
+      # Lets users with password login enabled sign in with a password when SSO is also set up.
+      allowUsernamePasswordLogin: false
+      subjectRequestDownloadLinkTTLDays: 5
+      # Determines which API endpoints require authentication. This should always be set to prod.
+      env: prod
+      # This should not be enabled for production use cases.
+      dsrTestingToolsEnabled: false
+      subjectRequestDownloadUiEnabled: false
+      # How long an emailed user invite code is valid (fidesplus default 168, max 720).
+      userInviteCodeTtlHours: 360
+    execution:
+      requireManualRequestApproval: true
+      maskingStrict: false
+      # The time between checks to see if Privacy Requests should change state (in case of errors)
+      statePollingIntervalSeconds: 30
+      requestTaskTTLDays: 7
+      customPrivacyRequestFields:
+        allowCollection: true
+        allowExecution: true
+      identityVerification:
+        required: true
+        attemptLimit: 3
+        disableConsentIDVerification: false
+    notifications:
+      service: "mailgun"
+      types:
+        receipt: true
+        review: true
+        completion: true
+    features:
+      consent:
+        gpp: false
+        tcf: false
+        ac: false
+        overrideVendorPurposes: false
+        translation:
+          enabled: false
+          outOfTheBoxTranslationsEnabled: false
+        metricsRollupEnabled: false
+      attachmentScanning:
+        enabled: false # Runs the ClamAV ICAP scanner set in attachmentScanner
+      detectionDiscovery:
+        websiteMonitor:
+          enabled: false
+          # Optional with a license key. Must have FIDESPLUS__DETECTION_DISCOVERY__WEBSITE_MONITOR_SERVICE_API_KEY
+          secretName: ""
+          url: ""
+        llmClassifier:
+          enabled: false
+          secretName: "" # Must have FIDESPLUS__LLM__OPENROUTER_API_KEY
+        contentClassification:
+          enabled: false
+      sendgrid:
+        enabled: false
+        secretName: "" # Must have FIDESPLUS__SENDGRID__API_KEY
+        emailFrom: ""
+        eventWebhookPublicKey: ""
+        inboundWebhookPublicKey: ""
+      compass:
+        enabled: false
+        secretName: "" # Optional with a license key. Must have FIDESPLUS__DICTIONARY__DICTIONARY_SERVICE_API_KEY
+        url: "https://compass.us.fides.ethyca.com"
+      accessControl:
+        policyAgentEnabled: false
+        accessPackageEnabled: false
+    # Extra environment variables as a list of name and value
+    additionalEnvVars: []
+    # Extra environment variables as a map of name to value. These win over additionalEnvVars and the chart's own.
+    env: {}
+    # Chart defaults. Remove a key, or set it in env, to change one.
+    defaultEnv:
+      FIDES__ADMIN_UI__ENABLED: "true"
+      FIDES__CELERY__EVENT_QUEUE_PREFIX: fides_worker
+      FIDES__CELERY__TASK_DEFAULT_QUEUE: fides
+      FIDES__DATABASE__ENABLED: "true"
+      FIDES__DATABASE__PARAMS: '{"sslmode": "require"}'
+      FIDES__EXECUTION__USE_DSR_3_0: "true"
+      FIDES__LOGGING__SERIALIZATION: json
+      FIDES__REDIS__ENABLED: "true"
+      FIDES__REDIS__SSL_CERT_REQS: none
+    # An existing secret whose keys are all passed as environment variables
+    additionalEnvVarsSecret: ""
+    license:
+      secretName: "" # Must have FIDESPLUS__LICENSE__KEY
+    s3:
+      # Set to configure S3 as the default storage destination after install,
+      # using the pod's IAM role. Must have S3_BUCKET_NAME and S3_BUCKET_REGION.
+      secretName: ""
+  healthCheckTimeoutSeconds: 15
+  startupTimeSeconds: 300
+
+# Extra containers in the Fides webserver pod
+sidecars:
+  enabled: false
+  containers: []
+
+workerConfiguration:
+  workersByName: {}
+  # A worker with minCount below maxCount autoscales on queue length with KEDA,
+  # which must be installed in the cluster.
+  kedaPollingInterval: 5 # How often (in seconds) KEDA polls Redis for queue metrics
+  workers:
+    - name: general # General purpose worker handling all queues
+      minCount: 1
+      maxCount: 1
+      useSlim: true # Use the slim image variant
+      cpuRequest: 500m
+      memoryRequest: 2Gi
+      memoryLimit: 4Gi
+  queueScalingTriggers:
+    - name: fides
+      targetCount: 10
+    - name: fides.dsr
+      targetCount: 10
+    - name: fides.privacy_preferences
+      targetCount: 100
+    - name: fidesops.messaging
+      targetCount: 100
+    - name: fidesplus.discovery_monitors_detection
+      targetCount: 5
+    - name: fidesplus.discovery_monitors_classification
+      targetCount: 5
+    - name: fidesplus.discovery_monitors_promotion
+      targetCount: 5
+    - name: fidesplus.privacy_assessments
+      targetCount: 5
+    - name: fidesplus.questionnaires
+      targetCount: 5
+
+privacyCenterDefaultEnv:
+  FIDES_PRIVACY_CENTER__USE_API_CONFIG: "true"
+
+privacyCentersByName: {}
+privacyCenters:
+  - name: "main" # The name of the privacy center.
+    hostname: "" # Required. e.g. privacy.example.com
+    resources:
+      limits:
+        memory: 768Mi # The Memory limit for the privacy center.
+      requests:
+        cpu: 150m # The CPU request for the privacy center. Not recommended to exceed 1500m.
+        memory: 512Mi # The Memory request for the privacy center.
+    autoscaling:
+      minPods: 2
+      maxPods: 10
+      targetCPUPercent: 75
+    configuration:
+      configChecksum: ""
+      additionalEnvVars: []
+      env: {}
+      additionalEnvVarsSecret: ""
+      allowHTMLDescription: false # IMPORTANT: This has security implications. Only enable when necessary.
+      base64Cookie: false
+      prefetch: true # if overlay is enabled, prefetch should also be enabled.
+      debugMode: false
+      # With no location from edge headers, fides.js asks
+      # FIDES_PRIVACY_CENTER__GEOLOCATION_API_URL (set it in env) from the visitor's browser.
+      geolocation: false
+      overlay: true
+      configmapName: pc-config # Must have config.json and config.css
+    image:
+      repository: ethyca/fides-privacy-center
+      tag: ""
+
+astralis:
+  enabled: false
+  hostname: "" # Required when enabled, e.g. astralis.example.com
+  image:
+    repository: ethyca/astralis-ui
+    tag: "" # Overrides the Astralis image tag whose default is the Fides image tag without its digest.
+  replicas: 1
+  resources:
+    limits:
+      memory: 768Mi
+    requests:
+      cpu: 100m
+      memory: 512Mi
+
+attachmentScanner:
+  image:
+    repository: ethyca/clamav-icap
+    tag: "3.3.0"
+  resources:
+    limits:
+      memory: 3Gi
+    requests:
+      cpu: 500m
+      memory: 1536Mi
+  persistence:
+    storageClass: "" # The cluster default when empty
+    size: 2Gi
+
+temporal:
+  # The Temporal server is not part of this chart.
+  serverUrl: "" # Required when worker.enabled, e.g. temporal-frontend.temporal:7233
+  namespace: default
+  uiUrl: "" # Temporal Web UI base URL, for links to a DSR's workflow
+  workflowEngine: "true" # true, or shadow to keep Celery primary while Temporal mirrors every DSR
+  worker:
+    enabled: false # Runs DSRs on Temporal
+    replicas: 1
+    useSlim: true
+    cpuRequest: 500m
+    memoryRequest: 1Gi
+    memoryLimit: 2Gi
+
+service:
+  type: ClusterIP # NodePort for an AWS ALB in instance target mode
+
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  # TLS for the hosts above, e.g. [{secretName: fides-tls, hosts: [fides.example.com]}]
+  tls: []
+
+deploymentStrategy: RollingUpdate # RollingUpdate or Recreate
+
+# Needed for ethyca/fidesplus, which is private
+imagePullSecrets: []
+
+# Every image already runs as a non-root user.
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector:
+  kubernetes.io/arch: amd64
+tolerations: []
+affinity: {}

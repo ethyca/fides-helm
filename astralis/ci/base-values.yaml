@@ -1,0 +1,5 @@
+fides:
+  hostname: fides.example.com
+privacyCentersByName:
+  main:
+    hostname: privacy.example.com

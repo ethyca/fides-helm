@@ -1,0 +1,146 @@
+{{- define "fides.privacyCenter.baseEnv" -}}
+{{- $root := index . 0 }}
+{{- $configPath := "/app/config" }}
+{{- with index . 1 }}
+- name: FIDES_PRIVACY_CENTER__FIDES_API_URL
+  value: {{ printf "https://%s/api/v1" (include "fides.externalHostname" $root) }}
+- name: FIDES_PRIVACY_CENTER__SERVER_SIDE_FIDES_API_URL
+  value: {{ printf "http://%s:8080/api/v1" (include "fides.fullname" $root) }}
+- name: FIDES_PRIVACY_CENTER__CONFIG_JSON_URL
+  value: {{ printf "file://%s/config.json" $configPath }}
+- name: FIDES_PRIVACY_CENTER__CONFIG_CSS_URL
+  value: {{ printf "file://%s/config.css" $configPath }}
+- name: FIDES_PRIVACY_CENTER__DEBUG
+  value: {{ .configuration.debugMode | quote }}
+- name: FIDES_PRIVACY_CENTER__PRIVACY_CENTER_URL
+  value: {{ include "fides.privacyCenter.url" . | quote }}
+{{- include "fides.defaultEnv" (list $root.Values.privacyCenterDefaultEnv "FIDES_PRIVACY_CENTER__GEOLOCATION_API_URL") }}
+- name: FIDES_PRIVACY_CENTER__IS_GEOLOCATION_ENABLED
+  value: {{ .configuration.geolocation | quote}}
+- name: FIDES_PRIVACY_CENTER__IS_OVERLAY_ENABLED
+  value: {{ .configuration.overlay | quote }}
+- name: FIDES_PRIVACY_CENTER__IS_PREFETCH_ENABLED
+  value: {{ .configuration.prefetch | quote }}
+- name: FIDES_PRIVACY_CENTER__ALLOW_HTML_DESCRIPTION
+  value: {{ .configuration.allowHTMLDescription | quote }}
+- name: FIDES_PRIVACY_CENTER__BASE_64_COOKIE
+  value: {{ .configuration.base64Cookie | quote }}
+{{- include "fides.defaultEnv" (list $root.Values.privacyCenterDefaultEnv "FIDES_PRIVACY_CENTER__USE_API_CONFIG") }}
+{{- end }}
+{{- end }}
+
+{{/*
+The chart's env minus any name the privacy center's own env sets, then its
+own, so a user value replaces a chart default instead of duplicating it. With
+no name in common the chart's renders as written. Takes (list $ privacyCenter).
+*/}}
+{{- define "fides.privacyCenter.env" -}}
+{{- $configuration := (index . 1).configuration }}
+{{- $own := include "fides.additionalEnv" (dict "list" $configuration.additionalEnvVars "byName" $configuration.env) | fromJsonArray }}
+{{- $names := list }}
+{{- range $own }}
+{{- $names = append $names .name }}
+{{- end }}
+{{- $base := include "fides.privacyCenter.baseEnv" . }}
+{{- $env := list }}
+{{- range $base | fromYamlArray }}
+{{- if not (has .name $names) }}
+{{- $env = append $env . }}
+{{- end }}
+{{- end }}
+{{- if eq (len $env) (len ($base | fromYamlArray)) }}
+{{- trim $base }}
+{{- else }}
+{{- toYaml $env }}
+{{- end }}
+{{- with $own }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{- range include "fides.privacyCenters" . | fromJsonArray }}
+{{- $volume := "config" }}
+{{- $nameDict := (dict "name" .name) }}
+{{- $healthPath := include "fides.privacyCenter.healthPath" (list $ .) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata: 
+  name: {{ include "fides.privacyCenter.fullname" (list $ $nameDict) }}
+  labels:
+    {{- include "fides.privacyCenter.selectorLabels" (list $ $nameDict) | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "fides.privacyCenter.selectorLabels" (list $ $nameDict) | nindent 6 }}
+  strategy: 
+    {{- include "fides.deploymentStrategy" $ | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fides.privacyCenter.selectorLabels" (list $ $nameDict) | nindent 8 }}
+      annotations:
+        {{- include "fides.privacyCenter.configChecksumAnnotations" . | nindent 8 }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fides.serviceAccountName" $ }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "fides.privacyCenter.selectorLabels" (list $ $nameDict) | nindent 14 }}
+      containers:
+        - name: privacy-center
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
+          image: {{ printf "%s:%s" .image.repository (.image.tag | default $.Chart.AppVersion) | quote }}
+          imagePullPolicy: Always
+          env:
+            {{- include "fides.privacyCenter.env" (list $ .) | nindent 12 }}
+          {{- if .configuration.additionalEnvVarsSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ .configuration.additionalEnvVarsSecret }}
+                optional: true
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: {{ $healthPath }}
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: {{ $healthPath }}
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: {{ $healthPath }}
+              port: http
+            failureThreshold: 24
+            periodSeconds: 5
+            timeoutSeconds: 5
+          volumeMounts:
+          - name: {{ $volume }}
+            mountPath: /app/config
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+      volumes:
+        - name: {{ $volume }}
+          configMap:
+            name: {{ .configuration.configmapName }}
+      {{- include "fides.scheduling" $ | nindent 6 }}
+---
+{{- end }}

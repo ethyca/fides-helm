@@ -1,0 +1,78 @@
+{{- if .Values.fides.configuration.s3.secretName }}
+{{- $scriptDir := "/etc/fides-setup-s3" }}
+{{- $scriptVolumeName := "s3-script" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "fides.hooks.s3Setup.install.fullname" . }}
+  labels:
+    {{ include "fides.hooks.s3Setup.install.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install
+    "helm.sh/hook-weight": "10"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        {{- include "fides.hooks.s3Setup.install.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+      - name: wait-for-fides
+        image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" true) | quote }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+        command: ["python", "-c"]
+        args:
+        - |
+          import time, urllib.request
+          for attempt in range(1, 61):
+              try:
+                  urllib.request.urlopen("http://{{ include "fides.fullname" . }}:8080/health", timeout=5)
+                  print("Fides is ready.")
+                  break
+              except Exception:
+                  print(f"Waiting for Fides to be ready... (attempt {attempt}/60)")
+                  time.sleep(5)
+          else:
+              raise SystemExit("Timed out waiting for Fides to be ready.")
+      containers:
+      - name: post-install-job
+        image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" true) | quote }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+        workingDir: {{ $scriptDir }}
+        command: ["python", "setup_defaults.py", "storage_destination"]
+        env:
+        {{- include "fides.hooks.setup.env" . | nindent 8 }}
+        {{ with .Values.fides.configuration.s3 }}
+        - name: FIDES_ENV__AWS_S3_STORAGE_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: {{ .secretName }}
+              key: S3_BUCKET_NAME
+        - name: FIDES_ENV__AWS_S3_STORAGE_REGION
+          valueFrom:
+            secretKeyRef:
+              name: {{ .secretName }}
+              key: S3_BUCKET_REGION
+        {{- end }} # with
+        volumeMounts:
+        - name: {{ $scriptVolumeName }}
+          mountPath: {{ $scriptDir }}
+          readOnly: true
+      volumes:
+      - name: {{ $scriptVolumeName }}
+        configMap:
+          name: {{ include "fides.hooks.setup.scriptConfigmapName" . }}
+      {{- include "fides.scheduling" . | nindent 6 }}
+{{- end }}

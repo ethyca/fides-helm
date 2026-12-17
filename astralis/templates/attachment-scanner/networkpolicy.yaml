@@ -1,0 +1,43 @@
+{{- if .Values.fides.configuration.features.attachmentScanning.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "fides.attachmentScanner.fullname" . }}
+  labels:
+    {{- include "fides.attachmentScanner.selectorLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "fides.attachmentScanner.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [fides, fides-worker, temporal-worker]
+      ports:
+        - port: 1344
+          protocol: TCP
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Signature downloads from database.clamav.net. 172.16.0.0/12 stays open
+    # because some CNIs apply an except on every port, which would block DNS.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 192.168.0.0/16
+      ports:
+        - port: 443
+          protocol: TCP
+{{- end }}

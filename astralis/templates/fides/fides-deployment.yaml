@@ -1,0 +1,115 @@
+{{- $configPath := "/etc/fides/config" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fides.fullname" . }}
+  labels:
+    {{- include "fides.labels" . | nindent 4 }}
+    {{- include "fides.component.label" "fides" | nindent 4}}
+spec:
+  selector:
+    matchLabels:
+      {{- include "fides.webserver.selectorLabels" . | nindent 6 }}
+  strategy: 
+    {{- include "fides.deploymentStrategy" . | nindent 4 }}
+  template:
+    metadata:
+      annotations:
+        {{- include "fides.configChecksumAnnotations" . | nindent 8 }}
+      labels:
+        {{- include "fides.webserver.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fides.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "fides.webserver.selectorLabels" . | nindent 14 }}
+      containers:
+        - name: fides
+          image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" true) | quote }}
+          imagePullPolicy: Always
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            {{- include "fides.webserver.env" . | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.fides.configuration.security.secretName }}
+            {{- if .Values.fides.configuration.additionalEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.fides.configuration.additionalEnvVarsSecret }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: {{ .Values.fides.healthCheckTimeoutSeconds | default 5 }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: {{ .Values.fides.healthCheckTimeoutSeconds | default 5 }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: {{ div (.Values.fides.startupTimeSeconds | default 180) 10 }} # startuptime / period = failure threshold for startup probe
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.fides.resources | nindent 12 }}
+          {{- if .Values.fides.configuration.redis.caSecretName }}
+          volumeMounts:
+            {{- include "fides.redisCa.volumeMount" . | nindent 12 }}
+          {{- end }}
+        {{- if (.Values.sidecars).enabled }}
+        {{- range $sc := .Values.sidecars.containers }}
+        {{- if not $sc.name }}{{ fail "sidecars.containers[].name is required" }}{{- end }}
+        {{- if eq $sc.name "fides" }}{{ fail "sidecars.containers[].name 'fides' is reserved for the main container" }}{{- end }}
+        {{- if not $sc.image }}{{ fail "sidecars.containers[].image is required" }}{{- end }}
+        - name: {{ $sc.name | quote }}
+          image: {{ $sc.image | quote }}
+          imagePullPolicy: Always
+          env:
+            {{- $userSetApiHost := false }}
+            {{- range $e := $sc.env }}
+            {{- if eq $e.name "FIDES_API_HOST" }}{{- $userSetApiHost = true }}{{- end }}
+            {{- end }}
+            {{- if not $userSetApiHost }}
+            # Sidecars share the pod network namespace; Fides listens on the
+            # pod loopback.
+            - name: FIDES_API_HOST
+              value: "http://127.0.0.1:8080"
+            {{- end }}
+            {{- with $sc.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with $sc.port }}
+          ports:
+            - containerPort: {{ . }}
+          {{- end }}
+          {{- with $sc.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}
+        {{- end }}
+      {{- if .Values.fides.configuration.redis.caSecretName }}
+      volumes:
+        {{- include "fides.redisCa.volume" . | nindent 8 }}
+      {{- end }}
+      {{- include "fides.scheduling" . | nindent 6 }}

@@ -1,0 +1,21 @@
+{{- range include "fides.privacyCenters" . | fromJsonArray }}
+{{- $nameDict := (dict "name" .name) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fides.privacyCenter.fullname" (list $ $nameDict) }}
+  labels:
+    {{- include "fides.labels" $ | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: {{ include "fides.privacyCenter.healthPath" (list $ .) }}
+spec:
+  type: {{ $.Values.service.type }}
+  ports:
+    - port: 3000
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "fides.privacyCenter.selectorLabels" (list $ $nameDict) | nindent 4 }}
+---
+{{- end }}

@@ -1,0 +1,15 @@
+astralis: {enabled: true, hostname: astralis.example.com}
+temporal: {serverUrl: "temporal-frontend.temporal:7233", worker: {enabled: true}}
+fides:
+  configuration:
+    license: {secretName: fides-license}
+    s3: {secretName: fides-s3}
+    redis: {readOnlyHost: true}
+    features:
+      attachmentScanning: {enabled: true}
+      compass: {enabled: true}
+workerConfiguration:
+  workersByName:
+    general: {minCount: 0, maxCount: 3}
+ingress: {className: nginx, tls: [{secretName: fides-tls, hosts: [fides.example.com]}]}
+imagePullSecrets: [{name: regcred}]
