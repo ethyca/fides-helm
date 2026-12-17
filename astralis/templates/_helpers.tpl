@@ -218,6 +218,25 @@ rollingUpdate:
 {{- end }}
 
 {{/*
+The Redis CA mount and volume, as list items, when redis.caSecretName is set.
+*/}}
+{{- define "fides.redisCa.path" -}}/etc/fides-redis-ca{{- end }}
+{{- define "fides.redisCa.volumeMount" -}}
+{{- if .Values.fides.configuration.redis.caSecretName }}
+- name: redis-ca
+  mountPath: {{ include "fides.redisCa.path" . }}
+  readOnly: true
+{{- end }}
+{{- end }} # define
+{{- define "fides.redisCa.volume" -}}
+{{- with .Values.fides.configuration.redis.caSecretName }}
+- name: redis-ca
+  secret:
+    secretName: {{ . }}
+{{- end }}
+{{- end }} # define
+
+{{/*
 Pod scheduling fields shared by every Deployment.
 */}}
 {{- define "fides.scheduling" -}}
@@ -347,6 +366,10 @@ The set of environment variables for Fides and workers
 - name: FIDES__REDIS__SSL
   value: {{ .redis.ssl | quote }}
 {{- include "fides.defaultEnv" (list .defaultEnv "FIDES__REDIS__SSL_CERT_REQS") }}
+{{- if .redis.caSecretName }}
+- name: FIDES__REDIS__SSL_CA_CERTS
+  value: {{ printf "%s/ca.crt" (include "fides.redisCa.path" .) }}
+{{- end }}
 - name: FIDES__REDIS__DEFAULT_TTL_SECONDS
   value: {{ .redis.defaultTTLDays | mul 86400 | quote }} # 86400 seconds in a day
 - name: FIDES__REDIS__HOST
@@ -481,27 +504,6 @@ signed at upload time.
 - name: FIDESPLUS__FEATURE_FLAGS__CONSENT_METRICS_DASHBOARD
   value: {{ .features.consent.metricsRollupEnabled | quote }}
 {{- end }}
-{{- with .features.dataFlowScanner }}
-# Dataflow Scanner
-- name: FIDESPLUS__SYSTEM_SCANNER__ENABLED
-  value: {{ .enabled | quote }}
-{{ if .enabled }}
-- name: FIDESPLUS__SYSTEM_SCANNER__USE_ENCRYPTION
-  value: {{ .useEncryption | quote }}
-- name: FIDESPLUS__SYSTEM_SCANNER__PIXIE_CLOUD_SERVER_URL
-  value: {{ .pixieCloudUrl }}
-- name: FIDESPLUS__SYSTEM_SCANNER__PIXIE_API_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ .secretName }}
-      key: FIDESPLUS__SYSTEM_SCANNER__PIXIE_API_KEY
-- name: FIDESPLUS__SYSTEM_SCANNER__CLUSTER_ID
-  valueFrom:
-    secretKeyRef:
-      name: {{ .secretName }}
-      key: FIDESPLUS__SYSTEM_SCANNER__CLUSTER_ID
-{{- end }} # if dataFlowScanner enabled
-{{- end }} # with
 {{- with .features.attachmentScanning }}
 {{- if .enabled }}
 - name: FIDESPLUS__ATTACHMENT_SCANNING__ENABLED
@@ -540,13 +542,13 @@ signed at upload time.
 {{- end }} # if websiteMonitor enabled
 - name: FIDESPLUS__DETECTION_DISCOVERY__LLM_CLASSIFIER_ENABLED
   value: {{ .llmClassifier.enabled | quote }}
-{{ if and .llmClassifier.enabled .llmClassifier.secretName }}
+{{ if .llmClassifier.enabled }}
 - name: FIDESPLUS__LLM__OPENROUTER_API_KEY
   valueFrom:
     secretKeyRef:
-      name: {{ .llmClassifier.secretName }}
+      name: {{ required "fides.configuration.features.detectionDiscovery.llmClassifier.secretName is required when the LLM classifier is enabled" .llmClassifier.secretName }}
       key: FIDESPLUS__LLM__OPENROUTER_API_KEY
-{{- end }} # if llmClassifier secret
+{{- end }} # if llmClassifier enabled
 {{- /* dig, not .contentClassification.enabled: a values file may omit it, and direct access would nil-panic */ -}}
 {{- if dig "contentClassification" "enabled" false . }}
 - name: FIDESPLUS__DETECTION_DISCOVERY__CONTENT_CLASSIFICATION_ENABLED

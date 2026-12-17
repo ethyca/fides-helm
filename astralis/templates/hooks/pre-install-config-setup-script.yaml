@@ -11,6 +11,4 @@ metadata:
 data:
   setup_defaults.py: |-
 {{ .Files.Get ( printf "%s/setup_defaults.py" $baseDir ) | indent 4}}
-  requirements.txt: |-
-{{ .Files.Get ( printf "%s/requirements.txt" $baseDir ) | indent 4}}
 {{- end }}

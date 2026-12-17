@@ -48,6 +48,9 @@ fides:
       dbIndex: 0
       defaultTTLDays: 90
       ssl: true
+      # A secret with a ca.crt key, for a Redis whose certificate a private CA signs.
+      # Certificates are only checked once FIDES__REDIS__SSL_CERT_REQS is "required".
+      caSecretName: ""
       readOnlyHost: false # Send reads to REDIS_READ_ONLY_HOST
     logging:
       level: INFO # Accepted values include: DEBUG, INFO, WARNING, and ERROR.
@@ -106,12 +109,6 @@ fides:
         metricsRollupEnabled: false
       attachmentScanning:
         enabled: false # Runs the ClamAV ICAP scanner set in attachmentScanner
-      dataFlowScanner:
-        enabled: false
-        useEncryption: true
-        # Must have FIDESPLUS__SYSTEM_SCANNER__PIXIE_API_KEY and FIDESPLUS__SYSTEM_SCANNER__CLUSTER_ID
-        secretName: "fides-dataflow"
-        pixieCloudUrl: "work.getcosmic.ai"
       detectionDiscovery:
         websiteMonitor:
           enabled: false
@@ -119,7 +116,7 @@ fides:
           secretName: ""
           url: ""
         llmClassifier:
-          enabled: true
+          enabled: false
           secretName: "" # Must have FIDESPLUS__LLM__OPENROUTER_API_KEY
         contentClassification:
           enabled: false
@@ -134,8 +131,8 @@ fides:
         secretName: "" # Optional with a license key. Must have FIDESPLUS__DICTIONARY__DICTIONARY_SERVICE_API_KEY
         url: "https://compass.us.fides.ethyca.com"
       accessControl:
-        policyAgentEnabled: true
-        accessPackageEnabled: true
+        policyAgentEnabled: false
+        accessPackageEnabled: false
     # Extra environment variables as a list of name and value
     additionalEnvVars: []
     # Extra environment variables as a map of name to value. These win over additionalEnvVars and the chart's own.
@@ -161,11 +158,6 @@ fides:
       secretName: ""
   healthCheckTimeoutSeconds: 15
   startupTimeSeconds: 300
-  hooks:
-    s3Setup:
-      image:
-        repository: python
-        tag: "3.10.15-bookworm"
 
 # Extra containers in the Fides webserver pod
 sidecars:
@@ -174,7 +166,6 @@ sidecars:
 
 workerConfiguration:
   workersByName: {}
-  taskAlwaysEager: true
   # A worker with minCount below maxCount autoscales on queue length with KEDA,
   # which must be installed in the cluster.
   kedaPollingInterval: 5 # How often (in seconds) KEDA polls Redis for queue metrics
@@ -207,7 +198,6 @@ workerConfiguration:
       targetCount: 5
 
 privacyCenterDefaultEnv:
-  FIDES_PRIVACY_CENTER__GEOLOCATION_API_URL: https://cdn-api.ethyca.com/location
   FIDES_PRIVACY_CENTER__USE_API_CONFIG: "true"
 
 privacyCentersByName: {}
@@ -233,7 +223,9 @@ privacyCenters:
       base64Cookie: false
       prefetch: true # if overlay is enabled, prefetch should also be enabled.
       debugMode: false
-      geolocation: true
+      # With no location from edge headers, fides.js asks
+      # FIDES_PRIVACY_CENTER__GEOLOCATION_API_URL (set it in env) from the visitor's browser.
+      geolocation: false
       overlay: true
       configmapName: pc-config # Must have config.json and config.css
     image:
@@ -297,8 +289,14 @@ deploymentStrategy: RollingUpdate # RollingUpdate or Recreate
 # Needed for ethyca/fidesplus, which is private
 imagePullSecrets: []
 
-podSecurityContext: {}
-securityContext: {}
+# Every image already runs as a non-root user.
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
 
 nodeSelector:
   kubernetes.io/arch: amd64

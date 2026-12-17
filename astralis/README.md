@@ -42,6 +42,9 @@ Create these in the release namespace before installing:
 - Attachment scanning: `fides.configuration.features.attachmentScanning.enabled` runs a ClamAV scanner with a 2Gi volume.
 - S3 storage: `fides.configuration.s3.secretName`, a secret with `S3_BUCKET_NAME` and `S3_BUCKET_REGION`, sets S3 as the default storage after install using the service account's IAM role.
 - Worker autoscaling: a worker with `minCount` below `maxCount` scales on queue length with KEDA, which must be installed.
+- Redis certificate checks: Redis uses TLS without checking its certificate by default. Set `fides.configuration.env.FIDES__REDIS__SSL_CERT_REQS` to `required`, plus `fides.configuration.redis.caSecretName` when a private CA signs it.
+- Geolocation: set `privacyCenters[].configuration.geolocation` and `FIDES_PRIVACY_CENTER__GEOLOCATION_API_URL` in that privacy center's `env`. Visitors' browsers call that URL when no location comes from edge headers.
+- LLM classifier: `fides.configuration.features.detectionDiscovery.llmClassifier.enabled` and its `secretName`.
 
 ## Migrating from the fides chart
 

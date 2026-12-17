@@ -101,7 +101,7 @@ def setup_default_storage_s3():
     if response.status_code == 422:
         # `StorageDetailsS3` forbids unknown keys, so a fides older than 2.87.0
         # rejects the whole payload. Retrying without the details beats leaving
-        # the tenant with no storage at all.
+        # the install with no storage at all.
         print(
             f"WARNING: storage config rejected with 422 ({response.text}); retrying "
             "without the access package details, which fides accepts from 2.87.0."
@@ -120,7 +120,7 @@ def setup_default_storage_s3():
     # `verify=false` because fides otherwise makes a live STS call to validate
     # the secrets: it persists them first either way, a region is not a
     # credential, and a transient AWS error there surfaces as a 500 that would
-    # fail this job and the whole provision.
+    # fail this job and the whole install.
     url = f"{os.environ[API_URL]}/storage/default/s3/secret?verify=false"
     response = requests.put(
         headers=auth_header,
@@ -133,8 +133,8 @@ def setup_default_storage_s3():
         # details above, so an older fides rejects this payload outright. There
         # is nothing to retry without here — the region is the entire request —
         # but a fides that predates the field also predates the streaming upload
-        # path that needs it, so the tenant is no worse off than before. Warn
-        # rather than fail the provision over a feature this fides lacks.
+        # path that needs it, so the install is no worse off than before. Warn
+        # rather than fail the install over a feature this fides lacks.
         print(
             f"WARNING: storage secrets rejected with 422 ({response.text}); leaving "
             "the region unset, which fides accepts from 2.87.0."

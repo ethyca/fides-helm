@@ -4,7 +4,7 @@ metadata:
   name: {{ include "fides.fullname" . }}
 spec:
 {{- with .Values.fides.autoscaling }}
-{{ if ge .maxPods .minPods }}
+{{ if ge (int .maxPods) (int .minPods) }}
   maxReplicas: {{ max .maxPods 1 }}
   minReplicas: {{ max .minPods 1 }}
   {{- else }}

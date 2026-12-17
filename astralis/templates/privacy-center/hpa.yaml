@@ -6,7 +6,7 @@ metadata:
   name: {{ include "fides.privacyCenter.fullname" (list $ $nameDict) }}
 spec:
 {{- with .autoscaling }}
-{{- if ge .maxPods .minPods }}
+{{- if ge (int .maxPods) (int .minPods) }}
   maxReplicas: {{ max .maxPods 1 }}
   minReplicas: {{ max .minPods 1 }}
   {{- else }}

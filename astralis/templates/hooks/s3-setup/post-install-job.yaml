@@ -19,33 +19,39 @@ spec:
         {{- include "fides.hooks.s3Setup.install.labels" . | nindent 8 }}
     spec:
       restartPolicy: Never
-      serviceAccountName: {{ include "fides.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
       initContainers:
       - name: wait-for-fides
-        image: {{ printf "%s:%s" .Values.fides.hooks.s3Setup.image.repository .Values.fides.hooks.s3Setup.image.tag }}
-        command: ["/bin/sh", "-c"]
+        image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" true) | quote }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+        command: ["python", "-c"]
         args:
         - |
-          retries=0
-          max_retries=60
-          until wget -qO- http://{{ include "fides.fullname" . }}:8080/health > /dev/null 2>&1; do
-            retries=$((retries + 1))
-            if [ "$retries" -ge "$max_retries" ]; then
-              echo "Timed out waiting for Fides to be ready after $max_retries attempts."
-              exit 1
-            fi
-            echo "Waiting for Fides to be ready... (attempt $retries/$max_retries)"
-            sleep 5
-          done
-          echo "Fides is ready."
+          import time, urllib.request
+          for attempt in range(1, 61):
+              try:
+                  urllib.request.urlopen("http://{{ include "fides.fullname" . }}:8080/health", timeout=5)
+                  print("Fides is ready.")
+                  break
+              except Exception:
+                  print(f"Waiting for Fides to be ready... (attempt {attempt}/60)")
+                  time.sleep(5)
+          else:
+              raise SystemExit("Timed out waiting for Fides to be ready.")
       containers:
       - name: post-install-job
-        image: {{ printf "%s:%s" .Values.fides.hooks.s3Setup.image.repository .Values.fides.hooks.s3Setup.image.tag }}
-        command: 
-        - "/bin/sh"
-        args: 
-        - "-c"
-        - {{ printf "cd %s && pip install --quiet --requirement requirements.txt && python setup_defaults.py storage_destination" $scriptDir }}
+        image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" true) | quote }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+        workingDir: {{ $scriptDir }}
+        command: ["python", "setup_defaults.py", "storage_destination"]
         env:
         {{- include "fides.hooks.setup.env" . | nindent 8 }}
         {{ with .Values.fides.configuration.s3 }}

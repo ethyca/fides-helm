@@ -37,6 +37,8 @@ spec:
         - name: fides
           image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" true) | quote }}
           imagePullPolicy: Always
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
           env:
             {{- include "fides.webserver.env" . | nindent 12 }}
           envFrom:
@@ -70,6 +72,10 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.fides.resources | nindent 12 }}
+          {{- if .Values.fides.configuration.redis.caSecretName }}
+          volumeMounts:
+            {{- include "fides.redisCa.volumeMount" . | nindent 12 }}
+          {{- end }}
         {{- if (.Values.sidecars).enabled }}
         {{- range $sc := .Values.sidecars.containers }}
         {{- if not $sc.name }}{{ fail "sidecars.containers[].name is required" }}{{- end }}
@@ -102,4 +108,8 @@ spec:
           {{- end }}
         {{- end }}
         {{- end }}
+      {{- if .Values.fides.configuration.redis.caSecretName }}
+      volumes:
+        {{- include "fides.redisCa.volume" . | nindent 8 }}
+      {{- end }}
       {{- include "fides.scheduling" . | nindent 6 }}

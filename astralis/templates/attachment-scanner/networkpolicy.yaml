@@ -28,8 +28,8 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # Signature downloads from database.clamav.net. No 172.16.0.0/12: the VPC
-    # CNI blocks an excepted range on every port, so DNS there would fail.
+    # Signature downloads from database.clamav.net. 172.16.0.0/12 stays open
+    # because some CNIs apply an except on every port, which would block DNS.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

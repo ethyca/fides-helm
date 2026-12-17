@@ -37,13 +37,13 @@ spec:
         - name: fides
           image: {{ include "fides.fidesImageRef" (dict "ctx" . "useSlim" .Values.temporal.worker.useSlim) | quote }}
           imagePullPolicy: Always
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
           command: ["fides"]
           args:
             - temporal-worker
-          # No HTTP health endpoint on the temporal worker yet (unlike the celery
-          # worker's /health:9000), so no liveness/readiness probe — process-exit
-          # → container restart only. A heartbeat endpoint + probes to catch
-          # alive-but-stuck workers are tracked in ENG-4670.
+          # The temporal worker has no HTTP health endpoint, so no probes; a
+          # crash restarts the container.
           env:
             - name: FIDES__CONFIG_PATH
               value: {{ printf "%s/fides.toml" $configPath }}
@@ -58,6 +58,7 @@ spec:
           volumeMounts:
           - name: config
             mountPath: {{ $configPath }}
+          {{- include "fides.redisCa.volumeMount" . | nindent 10 }}
           resources:
             limits:
               {{- if .Values.temporal.worker.cpuLimit }}
@@ -71,5 +72,6 @@ spec:
         - name: config
           configMap:
             name: {{ include "fides.worker.tomlConfigMapName" . }}
+        {{- include "fides.redisCa.volume" . | nindent 8 }}
       {{- include "fides.scheduling" . | nindent 6 }}
 {{- end }}

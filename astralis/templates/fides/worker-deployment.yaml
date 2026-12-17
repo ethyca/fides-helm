@@ -44,6 +44,8 @@ spec:
         - name: fides
           image: {{ include "fides.fidesImageRef" (dict "ctx" $ "useSlim" .useSlim) | quote }}
           imagePullPolicy: Always
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
           command: ["fides"]
           args:
             - worker
@@ -79,6 +81,7 @@ spec:
           volumeMounts:
           - name: config
             mountPath: {{ $configPath }}
+          {{- include "fides.redisCa.volumeMount" $ | nindent 10 }}
           resources:
             limits:
               {{- if .cpuLimit }}
@@ -92,6 +95,7 @@ spec:
         - name: config
           configMap:
             name: {{ include "fides.worker.tomlConfigMapName" $ }}
+        {{- include "fides.redisCa.volume" $ | nindent 8 }}
       {{- include "fides.scheduling" $ | nindent 6 }}
 ---
 {{- end }}

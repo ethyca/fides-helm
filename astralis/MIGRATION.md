@@ -18,7 +18,8 @@ The astralis chart runs `ethyca/fidesplus`. Back up the database first, since th
 3. Copy the privacy center config the same way, from the ConfigMap `pc-<fullname>` to `pc-config`.
 4. Create the image pull secret for `ethyca/fidesplus`.
 5. Make sure the database and Redis secrets have every key the astralis chart reads; `DB_PORT` and `REDIS_PORT` are now required.
-6. Write the new values with the table below, then `helm uninstall <release>` and `helm install astralis ethyca/astralis -f new-values.yaml`.
+6. If the old release ran `postgresql.deployPostgres` or `redis.deployRedis`, move that data to an external Postgres and Redis first, because the uninstall removes them.
+7. Write the new values with the table and the changed defaults below, then `helm uninstall <release>` and `helm install astralis ethyca/astralis -f new-values.yaml`.
 
 ## Values
 
@@ -39,7 +40,7 @@ The astralis chart runs `ethyca/fidesplus`. Back up the database first, since th
 | `fides.resources` | same key |
 | `fides.startupTimeSeconds`, `fides.healthCheckTimeoutSeconds` | same keys |
 | `fides.workerConfiguration.workers` | `workerConfiguration.workers`, with `minCount`, `maxCount`, `cpuRequest`, `memoryRequest` and `memoryLimit` |
-| `fides.workerConfiguration.taskAlwaysEager` | `workerConfiguration.taskAlwaysEager` |
+| `fides.configuration.redisCaSecretName` | `fides.configuration.redis.caSecretName` |
 | `privacyCenter.enabled: false` | `privacyCenters: []` |
 | `privacyCenter.image` | `privacyCenters[].image` |
 | `privacyCenter.configuration.configFilesOverrideConfigMap` | `privacyCenters[].configuration.configmapName` |
@@ -55,4 +56,18 @@ The astralis chart runs `ethyca/fidesplus`. Back up the database first, since th
 
 The old chart's default workers (`dsr`, `other`, `classification`, `helios`, `consent`) become one `general` worker; add workers back in `workerConfiguration.workers` to split queues.
 
-These have no astralis equivalent: `postgresql.deployPostgres`, `redis.deployRedis`, `s3.createS3Bucket`, `ingress.installIngressController`, `fides.configuration.redisCaSecretName`, `privacyCenter.configuration.configJsonPath`, `privacyCenter.configuration.configCSSPath`, `fides.workerConfiguration.useHttpProbe` (workers always use the HTTP probe) and `podAnnotations`.
+These have no astralis equivalent: `postgresql.deployPostgres`, `redis.deployRedis`, `s3.createS3Bucket`, `ingress.installIngressController`, `privacyCenter.configuration.configJsonPath`, `privacyCenter.configuration.configCSSPath`, `fides.workerConfiguration.useHttpProbe` (workers always use the HTTP probe), `fides.workerConfiguration.taskAlwaysEager` (workers always run eager) and `podAnnotations`.
+
+## Changed defaults
+
+`helm get values` shows only what was set, so these differ from the old chart without showing up in `old-values.yaml`. Set them back in the new values where needed.
+
+| Setting | fides chart | astralis chart |
+| --- | --- | --- |
+| `fides.configuration.redis.ssl` | false | true; a Redis without TLS stops connecting |
+| `fides.configuration.execution.identityVerification.required` | false | true; privacy requests need a messaging provider |
+| `FIDES__DATABASE__PARAMS` (`fides.configuration.defaultEnv`) | none | `{"sslmode": "require"}` |
+| `service.type` | NodePort | ClusterIP |
+| `ingress.enabled` | false | true |
+| `fides.startupTimeSeconds` | delay before the probes start | the whole startup probe budget, 300 by default |
+| `podSecurityContext`, `securityContext` | empty | RuntimeDefault seccomp, no privilege escalation, all capabilities dropped |
